@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stellar Lore Nexus - Original Aesthetic</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;800&family=Space+Grotesk:wght@300;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #a855f7;
+            --accent: #00f2ff;
+            --bg: #010103;
+            --glass: rgba(15, 15, 25, 0.4);
+            --border: rgba(255, 255, 255, 0.08);
+        }
+
+        body { 
+            font-family: 'Plus Jakarta Sans', sans-serif; 
+            background: var(--bg); 
+            color: #ffffff; 
+            margin: 0; 
+            height: 100vh; 
+            overflow: hidden; 
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            filter: contrast(1.1) brightness(1.1);
+        }
+
+        .glass { 
+            background: var(--glass); 
+            backdrop-filter: blur(40px) saturate(150%); 
+            border: 1px solid var(--border); 
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.5), inset 0 0 1px 1px rgba(255,255,255,0.05);
+        }
+
+        .tab-content { display: none; height: 100%; animation: hyperspace 0.8s cubic-bezier(0.16, 1, 0.3, 1); }
+        .tab-content.active { display: flex; flex-direction: column; }
+
+        @keyframes hyperspace {
+            from { opacity: 0; transform: scale(1.05) translateY(20px); filter: blur(10px); }
+            to { opacity: 1; transform: scale(1) translateY(0); filter: blur(0); }
+        }
+
+        .sidebar-btn { 
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1); 
+            border-radius: 1.5rem; 
+            margin-bottom: 0.8rem; 
+            cursor: pointer; 
+            display: flex; 
+            align-items: center; 
+            gap: 1.25rem; 
+            padding: 1.1rem 1.6rem; 
+            width: 100%; 
+            color: rgba(255,255,255,0.3);
+            border: 1px solid transparent;
+        }
+        
+        .sidebar-btn:hover { 
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--accent);
+            transform: translateX(8px);
+        }
+
+        .sidebar-btn.active { 
+            background: rgba(168, 85, 247, 0.12); 
+            color: #fff; 
+            border-color: var(--primary);
+            box-shadow: 0 0 30px rgba(168, 85, 247, 0.15);
+        }
+
+        .chat-msg { 
+            max-width: 85%; padding: 1.4rem 2rem; border-radius: 2.2rem; 
+            margin-bottom: 1.5rem; font-size: 0.95rem; line-height: 1.6;
+            position: relative;
+            backdrop-filter: blur(10px);
+            white-space: pre-wrap;
+        }
+
+        .msg-sent { 
+            background: linear-gradient(135deg, #9333ea, #6b21a8); 
+            color: white; align-self: flex-end; 
+            border-bottom-right-radius: 0.4rem;
+        }
+
+        .msg-received { 
+            background: rgba(255,255,255,0.04); 
+            color: #f1f5f9; align-self: flex-start; 
+            border-bottom-left-radius: 0.4rem;
+            border: 1px solid rgba(255,255,255,0.06);
+        }
+
+        .typing-indicator { 
+            font-size: 10px; color: var(--accent); font-weight: 800; 
+            letter-spacing: 0.3em; display: none; text-shadow: 0 0 12px var(--accent);
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+
+        .glow-text {
+            text-shadow: 0 0 15px rgba(168, 85, 247, 0.4);
+        }
+
+        .theme-card {
+            transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .theme-card:hover {
+            transform: translateY(-15px) scale(1.02);
+            box-shadow: 0 20px 40px rgba(168, 85, 247, 0.2);
+            border-color: var(--primary);
+        }
+
+        .modal {
+            position: fixed; inset: 0; z-index: 1000;
+            background: rgba(0,0,0,0.92); backdrop-filter: blur(20px);
+            display: none; align-items: center; justify-content: center;
+        }
+        .modal.active { display: flex; animation: fadeIn 0.4s ease; }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        
+        .custom-scroll::-webkit-scrollbar { width: 4px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
+
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+
+    <!-- ACCESO PANTALLA -->
+    <div id="auth-screen" class="fixed inset-0 z-[100] flex items-center justify-center p-6">
+        <div class="glass p-20 rounded-[5rem] w-full max-w-xl text-center border-white/5 relative overflow-hidden">
+            <h1 class="text-white font-black text-7xl mb-6 uppercase italic glow-text tracking-tighter">
+                Stellar <span class="text-purple-500">Lore</span>
+            </h1>
+            <p id="auth-subtitle" class="text-[11px] text-purple-400 font-bold tracking-[0.9em] uppercase mb-14 opacity-70" data-i18n="auth_subtitle">Protocolo de Nexo Universal</p>
+            
+            <div class="space-y-6 relative z-10">
+                <input type="text" id="login-name" placeholder="IDENTIFICADOR" class="w-full bg-white/5 border border-white/10 p-7 rounded-[2rem] text-center font-bold text-white outline-none focus:border-purple-500 transition-all focus:bg-white/10 text-xl">
+                <button onclick="checkIdentity()" class="w-full bg-white text-black font-black py-7 rounded-[2rem] uppercase tracking-widest hover:bg-purple-500 hover:text-white transition-all duration-700 shadow-2xl text-sm" id="btn-init">
+                    Inicializar Conexión
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- UI PRINCIPAL -->
+    <div id="main-hub" class="hidden fixed inset-0 z-50 flex p-6 gap-6">
+        
+        <!-- SIDEBAR -->
+        <aside class="w-80 glass p-10 flex flex-col h-full rounded-[3.5rem] border-white/5">
+            <div class="mb-14">
+                <h2 class="text-3xl font-black italic tracking-tighter glow-text">SL <span class="text-purple-500">Lore</span></h2>
+                <div class="h-0.5 w-16 bg-gradient-to-r from-purple-500 to-transparent mt-3"></div>
+            </div>
+
+            <nav class="flex-grow space-y-3">
+                <button onclick="showTab('dashboard')" class="sidebar-btn active" id="btn-dashboard">
+                    <span class="text-2xl">🌌</span> <b data-i18n="nav_home">Inicio</b>
+                </button>
+                <button onclick="showTab('messages')" class="sidebar-btn" id="btn-messages">
+                    <span class="text-2xl">🛰️</span> <b data-i18n="nav_chat">Chat Estelar</b>
+                </button>
+                <button onclick="showTab('settings')" class="sidebar-btn" id="btn-settings">
+                    <span class="text-2xl">⚙️</span> <b data-i18n="nav_settings">Sistemas</b>
+                </button>
+            </nav>
+
+            <div class="glass p-6 rounded-[2.5rem] mt-auto flex items-center gap-4 border-white/10">
+                <div class="w-16 h-16 rounded-3xl bg-gradient-to-br from-purple-600 to-blue-500 flex items-center justify-center font-black text-2xl shadow-inner border border-white/20" id="user-avatar">?</div>
+                <div class="overflow-hidden">
+                    <p class="text-sm font-black uppercase italic truncate text-white" id="user-name-sidebar">---</p>
+                    <p id="user-role-text" class="text-[9px] text-purple-400 font-bold uppercase tracking-widest opacity-60" data-i18n="user_role">HABITANTE</p>
+                </div>
+            </div>
+        </aside>
+
+        <!-- CONTENIDO -->
+        <main class="flex-grow overflow-hidden relative">
+            
+            <!-- DASHBOARD -->
+            <div id="tab-dashboard" class="tab-content active">
+                <div class="mb-16 mt-6">
+                    <h3 class="text-7xl font-black italic uppercase tracking-tighter mb-4 glow-text" data-i18n="dash_title">Multiverso</h3>
+                    <p id="dash-subtitle" class="text-white/30 text-sm font-bold uppercase tracking-[0.4em]" data-i18n="dash_subtitle">Sintoniza la frecuencia de la conciencia</p>
+                </div>
+                
+                <div id="themes-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10 overflow-y-auto pr-6 pb-20 custom-scroll">
+                    <div id="add-theme-btn" onclick="openModal()" class="glass p-12 rounded-[4rem] cursor-pointer border-dashed border-purple-500/30 hover:border-purple-500 transition-all flex flex-col items-center justify-center text-center h-80 group">
+                        <div class="text-7xl mb-8 group-hover:scale-110 transition-transform duration-700">💫</div>
+                        <h4 class="font-black text-2xl mb-2" data-i18n="btn_create_local">NUEVO TEMA</h4>
+                        <p class="text-[10px] text-white/20 uppercase font-bold tracking-widest" data-i18n="card_new_desc">Crea un nuevo horizonte cognitivo</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CHAT -->
+            <div id="tab-messages" class="tab-content">
+                <div class="flex flex-col h-full glass rounded-[4rem] overflow-hidden border-white/5">
+                    <div class="p-10 border-b border-white/5 flex justify-between items-center bg-white/[0.01]">
+                        <div class="flex items-center gap-5">
+                            <div class="w-4 h-4 bg-cyan-400 rounded-full animate-pulse shadow-[0_0_20px_#00f2ff]"></div>
+                            <div>
+                                <h3 id="active-theme-name" class="font-black uppercase italic tracking-[0.2em] text-sm">Nexo Lore</h3>
+                                <p class="text-[9px] text-white/20 uppercase font-bold tracking-widest mt-1">Conexión Neural Activa</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div id="chat-container" class="flex-grow p-12 overflow-y-auto custom-scroll flex flex-col"></div>
+                    
+                    <div class="px-12 py-5">
+                        <div id="typing" class="typing-indicator" data-i18n="chat_typing">PROCESANDO DATOS ESTELARES...</div>
+                    </div>
+                    
+                    <div class="p-10 bg-white/[0.02] border-t border-white/5 flex gap-6">
+                        <input type="text" id="chat-input" onkeypress="handleKeyPress(event)" class="flex-grow bg-white/5 border border-white/10 rounded-[2.5rem] px-12 py-7 outline-none focus:border-purple-500 focus:bg-white/10 transition-all font-medium text-lg placeholder:text-white/20" data-i18n-placeholder="chat_placeholder">
+                        <button onclick="sendMessage()" class="bg-white text-black px-14 rounded-[2.5rem] font-black uppercase text-[12px] tracking-[0.4em] hover:bg-purple-500 hover:text-white transition-all shadow-2xl" data-i18n="chat_send">Transmitir</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- AJUSTES -->
+            <div id="tab-settings" class="tab-content">
+                <h3 class="text-5xl font-black italic uppercase mb-12 glow-text" data-i18n="nav_settings">Sistemas</h3>
+                <div class="glass p-14 rounded-[4rem] max-w-2xl space-y-12 border-white/10">
+                    <div>
+                        <p class="font-bold mb-8 uppercase text-xs tracking-[0.4em] text-purple-400" data-i18n="set_lang">Protocolo Lingüístico</p>
+                        <select id="lang-select" onchange="changeLanguage(this.value)" class="w-full bg-white/5 border border-white/10 p-7 rounded-[2rem] font-black uppercase tracking-widest text-sm outline-none focus:border-purple-500 cursor-pointer hover:bg-white/10">
+                            <option value="es" class="bg-black">Español (Sincronizado)</option>
+                            <option value="en" class="bg-black">English (Global)</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- MODAL -->
+    <div id="create-modal" class="modal">
+        <div class="glass p-14 rounded-[5rem] w-full max-w-xl border-white/10 relative overflow-hidden">
+            <h3 class="text-4xl font-black mb-10 uppercase italic glow-text" data-i18n="modal_title">Nuevo Destino</h3>
+            <div class="space-y-8 relative z-10">
+                <input type="text" id="new-title" data-i18n-placeholder="modal_title_ph" class="w-full bg-white/5 border border-white/10 p-7 rounded-[2rem] font-bold outline-none focus:border-purple-500 text-lg">
+                <textarea id="new-prompt" data-i18n-placeholder="modal_prompt_label" class="w-full bg-white/5 border border-white/10 p-7 rounded-[2rem] outline-none focus:border-purple-500 h-40 text-sm resize-none"></textarea>
+                <div class="flex gap-6 pt-4">
+                    <button onclick="closeModal()" class="flex-grow bg-white/5 hover:bg-white/10 p-7 rounded-[2rem] font-bold uppercase text-xs tracking-widest" data-i18n="btn_cancel">Abortar</button>
+                    <button onclick="saveLocalTheme()" class="flex-grow bg-purple-600 hover:bg-purple-500 p-7 rounded-[2rem] font-bold uppercase text-xs text-white tracking-widest shadow-xl" data-i18n="btn_save">Consolidar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const apiKey = "";
+        
+        let state = {
+            user: "",
+            lang: "es",
+            localThemes: [
+                { title: "FNAF", prompt: "Eres un experto en el lore de Five Nights at Freddy's. Responde con misterio." },
+                { title: "Minecraft", prompt: "Eres un conocedor del vacío de Minecraft y sus leyendas urbanas." }
+            ],
+            activeTheme: null
+        };
+
+        const i18n = {
+            es: {
+                nav_home: "Portal", nav_chat: "Nexo Lore", nav_settings: "Sistemas",
+                dash_title: "Multiverso", dash_subtitle: "Sintoniza la frecuencia de la conciencia",
+                user_role: "EXPLORADOR", set_lang: "Protocolo de Idioma",
+                btn_create_local: "Crear Destino", card_new_desc: "Crea un nuevo horizonte cognitivo",
+                modal_title: "Nuevo Sistema",
+                modal_title_ph: "Nombre del Destino (Ej: XD)", modal_prompt_label: "Prompt Cuántico del Sistema (Ej: Eres un experto en memes)",
+                btn_cancel: "Abortar", btn_save: "Sincronizar",
+                chat_typing: "PROCESANDO DATOS ESTELARES...", chat_send: "Transmitir",
+                chat_placeholder: "Envía una señal al nexo...",
+                greet: "Nexo listo. Selecciona o crea un tema para iniciar la transmisión.",
+                auth_subtitle: "Protocolo de Nexo Universal"
+            },
+            en: {
+                nav_home: "Portal", nav_chat: "Lore Nexus", nav_settings: "Systems",
+                dash_title: "Multiverse", dash_subtitle: "Tune into the frequency of consciousness",
+                user_role: "EXPLORER", set_lang: "Language Protocol",
+                btn_create_local: "Create Destiny", card_new_desc: "Create a new cognitive horizon",
+                modal_title: "New System",
+                modal_title_ph: "Destiny Name", modal_prompt_label: "Quantum System Prompt",
+                btn_cancel: "Abort", btn_save: "Synchronize",
+                chat_typing: "PROCESSING STELLAR DATA...", chat_send: "Transmit",
+                chat_placeholder: "Send a signal to the nexus...",
+                greet: "Nexus ready. Select or create a theme to start transmission.",
+                auth_subtitle: "Universal Nexus Protocol"
+            }
+        };
+
+        // --- GEMINI API ---
+        async function callGemini(prompt, systemInstruction) {
+            let retries = 0;
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            while (retries < 5) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: prompt }] }],
+                            tools: [{ "google_search": {} }],
+                            systemInstruction: { parts: [{ text: systemInstruction }] }
+                        })
+                    });
+                    if (!response.ok) throw new Error();
+                    const data = await response.json();
+                    return data.candidates?.[0]?.content?.parts?.[0]?.text || "Señal perdida.";
+                } catch (e) {
+                    retries++;
+                    await new Promise(r => setTimeout(r, Math.pow(2, retries) * 1000));
+                }
+            }
+            throw new Error("No se pudo establecer conexión tras varios intentos.");
+        }
+
+        // --- THREE.JS ENGINE ---
+        let scene, camera, renderer, stars;
+        function initCosmos() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.getElementById('canvas-container').appendChild(renderer.domElement);
+            
+            const starGeometry = new THREE.BufferGeometry();
+            const starVertices = [];
+            for (let i = 0; i < 15000; i++) {
+                starVertices.push((Math.random() - 0.5) * 2000, (Math.random() - 0.5) * 2000, (Math.random() - 0.5) * 2000);
+            }
+            starGeometry.setAttribute('position', new THREE.Float32BufferAttribute(starVertices, 3));
+            stars = new THREE.Points(starGeometry, new THREE.PointsMaterial({ color: 0xffffff, size: 0.8, transparent: true }));
+            scene.add(stars);
+            camera.position.z = 300;
+            
+            const animate = () => {
+                requestAnimationFrame(animate);
+                stars.rotation.y += 0.0003;
+                stars.rotation.x += 0.0001;
+                renderer.render(scene, camera);
+            };
+            animate();
+        }
+
+        // --- UI LOGIC ---
+        function applyLanguage() {
+            const dict = i18n[state.lang];
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if(dict[key]) el.innerText = dict[key];
+            });
+            document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+                const key = el.getAttribute('data-i18n-placeholder');
+                if(dict[key]) el.placeholder = dict[key];
+            });
+            const input = document.getElementById('chat-input');
+            if(input) input.placeholder = dict.chat_placeholder;
+        }
+
+        function changeLanguage(val) {
+            state.lang = val;
+            applyLanguage();
+        }
+
+        function checkIdentity() {
+            const name = document.getElementById('login-name').value.trim();
+            if(!name) return;
+            state.user = name;
+            document.getElementById('auth-screen').style.opacity = "0";
+            setTimeout(() => {
+                document.getElementById('auth-screen').classList.add('hidden');
+                document.getElementById('main-hub').classList.remove('hidden');
+                document.getElementById('user-name-sidebar').innerText = name;
+                document.getElementById('user-avatar').innerText = name[0].toUpperCase();
+                applyLanguage();
+                renderThemes();
+                appendMessage(i18n[state.lang].greet, 'received');
+            }, 600);
+        }
+
+        function showTab(id) {
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.sidebar-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById('tab-' + id).classList.add('active');
+            document.getElementById('btn-' + id).classList.add('active');
+        }
+
+        function openModal() { document.getElementById('create-modal').classList.add('active'); }
+        function closeModal() { document.getElementById('create-modal').classList.remove('active'); }
+
+        function saveLocalTheme() {
+            const title = document.getElementById('new-title').value.trim();
+            const prompt = document.getElementById('new-prompt').value.trim();
+            if(!title || !prompt) return;
+            state.localThemes.push({ title, prompt });
+            renderThemes();
+            closeModal();
+            document.getElementById('new-title').value = "";
+            document.getElementById('new-prompt').value = "";
+        }
+
+        function renderThemes() {
+            const grid = document.getElementById('themes-grid');
+            document.querySelectorAll('.theme-card').forEach(el => el.remove());
+            state.localThemes.forEach(t => {
+                const div = document.createElement('div');
+                div.className = "theme-card glass p-12 rounded-[4rem] cursor-pointer group relative overflow-hidden h-80 flex flex-col justify-center items-center text-center";
+                div.onclick = () => { 
+                    state.activeTheme = t;
+                    document.getElementById('active-theme-name').innerText = `Destino: ${t.title}`;
+                    showTab('messages'); 
+                    appendMessage(`Protocolo sintonizado con ${t.title}. Realizando escaneo web...`, 'received');
+                };
+                div.innerHTML = `
+                    <div class="text-6xl mb-8 group-hover:scale-110 transition-transform">🪐</div>
+                    <h4 class="font-black text-2xl mb-2 uppercase italic tracking-tighter">${t.title}</h4>
+                    <p class="text-[10px] text-purple-400 font-bold tracking-widest">HABITABLE</p>
+                `;
+                grid.prepend(div);
+            });
+        }
+
+        async function sendMessage() {
+            const input = document.getElementById('chat-input');
+            const text = input.value.trim();
+            if(!text) return;
+
+            appendMessage(text, 'sent');
+            input.value = "";
+
+            if(!state.activeTheme) {
+                setTimeout(() => appendMessage("Selecciona un destino en el portal para activar el Nexo.", 'received'), 600);
+                return;
+            }
+
+            const typingIndicator = document.getElementById('typing');
+            typingIndicator.style.display = "block";
+
+            try {
+                const sys = `Eres el Nexo. Responde a ${state.user}. Tema: ${state.activeTheme.title}. Contexto: ${state.activeTheme.prompt}. Usa Google Search para ser preciso.`;
+                const response = await callGemini(text, sys);
+                appendMessage(response, 'received');
+            } catch (error) {
+                appendMessage("La transmisión ha fallado por interferencia en el nexo. Por favor, reintenta enviar la señal.", 'received');
+            } finally {
+                typingIndicator.style.display = "none";
+            }
+        }
+
+        function appendMessage(text, type) {
+            const container = document.getElementById('chat-container');
+            const div = document.createElement('div');
+            div.className = `chat-msg msg-${type}`;
+            div.innerText = text;
+            container.appendChild(div);
+            container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+        }
+
+        function handleKeyPress(e) { if(e.key === 'Enter') sendMessage(); }
+        window.onload = initCosmos;
+        window.onresize = () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        };
+    </script>
+</body>
+</html>
